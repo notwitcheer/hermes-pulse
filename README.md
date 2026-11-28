@@ -4,6 +4,8 @@ A local, low-RAM (~25-40 MB), zero-dependency multi-source social & community in
 
 Track any **open-source project, SaaS product, company, or industry topic** across Reddit, Hacker News, GitHub, YouTube, and optional official X API v2 - with distinct-user metrics, guaranteed verbatim quotes, LLM theme labelling via Hermes's built-in `ctx.llm`, and a native Web Dashboard tab.
 
+![Hermes Pulse Observatory Web Dashboard](assets/hermes-pulse-observatory.png)
+
 ## Why hermes-pulse?
 
 Most social-listening and voice-of-customer SaaS tools cost $2,000+/month and still inflate counts with bots, internal team replies, and raw mention spam. `hermes-pulse` runs locally inside Hermes on SQLite WAL + FTS5 with five core guarantees:
