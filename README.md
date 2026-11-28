@@ -8,7 +8,7 @@ Track any **open-source project, SaaS product, company, or industry topic** acro
 
 ## Why hermes-pulse?
 
-Most social-listening and voice-of-customer SaaS tools cost $2,000+/month and still inflate counts with bots, internal team replies, and raw mention spam. `hermes-pulse` runs locally inside Hermes on SQLite WAL + FTS5 with five core guarantees:
+Most social-listening and voice-of-customer SaaS tools are very expensive and still inflate counts with bots, internal team replies, and raw mention spam. `hermes-pulse` runs locally inside Hermes on SQLite WAL + FTS5 with five core guarantees:
 
 - **Distinct users & user-weeks** alongside every raw record count.
 - **Canonical deduplication** so overlapping syncs never double-count.
