@@ -6,19 +6,24 @@
 @import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Barlow+Condensed:wght@300;400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap");
 
 .hp-shell {
-  --hp-ink: var(--midground, #ffe6cb);
-  --hp-ink-dim: color-mix(in srgb, var(--hp-ink) 74%, transparent);
-  --hp-ink-muted: color-mix(in srgb, var(--hp-ink) 52%, transparent);
-  --hp-ink-faint: color-mix(in srgb, var(--hp-ink) 24%, transparent);
-  --hp-line: color-mix(in srgb, var(--hp-ink) 16%, transparent);
-  --hp-line-strong: color-mix(in srgb, var(--hp-ink) 34%, transparent);
-  --hp-surface: color-mix(in srgb, var(--hp-ink) 3.5%, var(--background-base, #041c1c));
-  --hp-surface-raised: color-mix(in srgb, var(--hp-ink) 6.5%, var(--background-base, #041c1c));
-  --hp-selected-bg: color-mix(in srgb, #34d399 9%, var(--hp-surface-raised));
-  --hp-gold: #deb96b;
-  --hp-gold-soft: color-mix(in srgb, #deb96b 14%, transparent);
-  --hp-emerald: var(--color-success, #34d399);
-  --hp-vermilion: var(--color-destructive, #f87171);
+  /* Nous Research Celestial Blue palette — tuned for effortless high-contrast reading */
+  --hp-bg: #060b1c;
+  --hp-surface: #0b132b;
+  --hp-surface-raised: #101b3a;
+  --hp-selected-bg: #142554;
+  --hp-ink: #edf2ff;
+  --hp-ink-dim: #a8b9e0;
+  --hp-ink-muted: #7a8ebc;
+  --hp-ink-faint: rgba(152, 182, 255, 0.26);
+  --hp-line: rgba(140, 175, 255, 0.20);
+  --hp-line-strong: rgba(140, 175, 255, 0.40);
+  --hp-gold: #7aa2ff;
+  --hp-gold-bright: #a6c1ff;
+  --hp-nous-cobalt: #2f55ff;
+  --hp-gold-soft: rgba(122, 162, 255, 0.14);
+  --hp-emerald: #34d399;
+  --hp-vermilion: #fb7185;
+  --hp-amber: #fbbf24;
 
   --hp-display: "Barlow Condensed", "Oswald", var(--theme-font-display, sans-serif);
   --hp-classical: "Cinzel", Georgia, "Times New Roman", serif;
@@ -31,7 +36,12 @@
   gap: 1.25rem;
   max-width: 1320px;
   margin: 0 auto;
-  padding: 0.5rem 0.25rem 3rem;
+  padding: 1.35rem 1.5rem 2.75rem;
+  background:
+    radial-gradient(ellipse 85% 45% at 50% -10%, rgba(47, 85, 255, 0.16), transparent 70%),
+    var(--hp-bg);
+  border: 1px solid rgba(122, 162, 255, 0.28);
+  box-shadow: 0 0 0 1px rgba(47, 85, 255, 0.14), 0 18px 48px rgba(2, 6, 23, 0.45);
   color: var(--hp-ink);
 }
 
@@ -41,10 +51,10 @@
   overflow: hidden;
   border: 1px solid var(--hp-line-strong);
   background:
-    radial-gradient(ellipse 65% 110% at 50% 0%, color-mix(in srgb, var(--hp-gold) 12%, transparent), transparent 68%),
-    radial-gradient(ellipse 90% 90% at 50% 100%, color-mix(in srgb, var(--hp-emerald) 6%, transparent), transparent 72%),
+    radial-gradient(ellipse 68% 120% at 50% -20%, rgba(47, 85, 255, 0.26), transparent 70%),
+    radial-gradient(ellipse 85% 90% at 50% 110%, rgba(122, 162, 255, 0.10), transparent 72%),
     var(--hp-surface);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hp-ink) 9%, transparent);
+  box-shadow: inset 0 1px 0 rgba(190, 212, 255, 0.12);
   padding: 2rem 2rem 1.75rem;
 }
 
@@ -121,13 +131,13 @@
   border: 1.5px solid var(--hp-gold);
   border-radius: 50%;
   background:
-    radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--hp-gold) 22%, transparent), transparent 65%),
-    var(--background-base, #041c1c);
-  color: var(--hp-gold);
+    radial-gradient(circle at 35% 30%, rgba(122, 162, 255, 0.25), transparent 65%),
+    var(--hp-bg);
+  color: var(--hp-gold-bright);
   box-shadow:
-    inset 0 0 0 3px var(--background-base, #041c1c),
-    inset 0 0 0 4.5px color-mix(in srgb, var(--hp-gold) 50%, transparent),
-    0 0 32px color-mix(in srgb, var(--hp-gold) 22%, transparent);
+    inset 0 0 0 3px var(--hp-bg),
+    inset 0 0 0 4.5px rgba(122, 162, 255, 0.50),
+    0 0 34px rgba(47, 85, 255, 0.34);
 }
 
 .hp-eyebrow {
@@ -208,7 +218,7 @@
 }
 
 .hp-select {
-  background: var(--background-base, #041c1c);
+  background: var(--hp-bg);
   color: var(--hp-ink);
   border: 1px solid var(--hp-line-strong);
   padding: 0.4rem 0.7rem;
@@ -395,7 +405,7 @@
   display: inline-block;
 }
 .hp-dot-ok { background: var(--hp-emerald); box-shadow: 0 0 6px var(--hp-emerald); }
-.hp-dot-warn { background: var(--hp-gold); }
+.hp-dot-warn { background: var(--hp-amber); }
 .hp-dot-off { background: var(--hp-ink-muted); }
 
 /* Continuous Meander SVG Divider */
@@ -518,8 +528,8 @@
   height: 18px;
   border-radius: 50%;
   border: 1px solid var(--hp-gold);
-  background: var(--background-base, #041c1c);
-  color: var(--hp-gold);
+  background: var(--hp-bg);
+  color: var(--hp-gold-bright);
   font-size: 0.72rem;
   line-height: 1;
 }
@@ -686,7 +696,7 @@
 }
 
 .hp-input {
-  background: var(--background-base, #041c1c);
+  background: var(--hp-bg);
   color: var(--hp-ink);
   border: 1px solid var(--hp-line-strong);
   padding: 0.48rem 0.7rem;
