@@ -1,0 +1,14 @@
+{
+  "name": "hermes-pulse",
+  "label": "Pulse",
+  "description": "Multi-source community & social intelligence (Reddit, Hacker News, GitHub, YouTube, optional X) with distinct-user themes, verbatim quotes, and release impact.",
+  "icon": "Activity",
+  "version": "0.1.0",
+  "tab": {
+    "path": "/pulse",
+    "position": "after:skills"
+  },
+  "entry": "dist/index.js",
+  "css": "dist/style.css",
+  "api": "plugin_api.py"
+}

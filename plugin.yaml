@@ -1,0 +1,72 @@
+name: hermes-pulse
+version: 0.1.0
+manifest_version: 2
+api_version: 1
+requires_hermes: ">=0.23.0"
+license: MIT
+author: WITCHEER (@notwitcheer)
+homepage: https://github.com/notwitcheer/hermes-pulse
+description: "Local, low-RAM multi-source community & social intelligence engine (Reddit, Hacker News, GitHub, YouTube, optional X) with distinct-user metrics, verbatim quotes, LLM labelling via ctx.llm, and a native Hermes Web Dashboard tab."
+tags:
+  - intelligence
+  - feedback
+  - social-listening
+  - analytics
+  - dashboard
+  - devrel
+provides_tools:
+  - pulse_configure
+  - pulse_sync
+  - pulse_overview
+  - pulse_themes
+  - pulse_search
+  - pulse_verbatim_quotes
+  - pulse_release_impact
+  - pulse_top_threads
+config_schema:
+  project_name:
+    type: str
+    default: ""
+    label: "Project / Topic Name"
+    description: "Name of the project, company, product, or topic being tracked."
+  preset:
+    type: str
+    choices: [oss_project, product_brand, topic_radar]
+    default: oss_project
+    label: "Starter Preset"
+    description: "Default taxonomy and source weighting preset."
+  github_token:
+    type: secret
+    env: GITHUB_TOKEN
+    label: "GitHub Token (optional, $0)"
+    description: "Free personal access token for GraphQL issues, comments, and releases (5,000 req/hr). Public REST fallback works without a token."
+  youtube_api_key:
+    type: secret
+    env: YOUTUBE_API_KEY
+    label: "YouTube Data API v3 Key (optional, $0)"
+    description: "Free read-only Google Cloud API key restricted to YouTube Data API v3 (10,000 units/day)."
+  x_bearer_token:
+    type: secret
+    env: X_BEARER_TOKEN
+    label: "X API v2 Bearer Token (optional, paid)"
+    description: "Official app-only X API v2 pay-per-use bearer token ($0.005/tweet with user expansion off). Leave empty to keep X disabled."
+  x_monthly_budget_usd:
+    type: float
+    default: 10.0
+    label: "X Monthly Budget Cap (USD)"
+    description: "Hard rolling 30-day USD spend ceiling enforced before every X API v2 sync."
+  x_max_posts_per_run:
+    type: int
+    default: 100
+    label: "X Max Posts Per Sync"
+    description: "Hard per-run post cap for X API v2 (100 posts = $0.50 max)."
+  default_sync_days:
+    type: int
+    default: 14
+    label: "Default Lookback Window (days)"
+    description: "Default lookback window used when running pulse_sync."
+  label_batch_size:
+    type: int
+    default: 10
+    label: "LLM Label Batch Size"
+    description: "Number of records classified per ctx.llm call."
