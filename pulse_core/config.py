@@ -12,7 +12,9 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-from .storage import PLUGIN_ID, get_data_dir
+from . import storage
+
+PLUGIN_ID = storage.PLUGIN_ID
 
 CONFIG_FILENAME = "pulse_config.json"
 
@@ -125,16 +127,35 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
 
 def resolve_secret(name: str) -> str:
-    """Resolve a profile-scoped secret via Hermes's secret_scope (never reads .env files)."""
+    """Resolve a profile-scoped secret via Hermes's secret_scope (never reads .env files).
+
+    Falls back to ``os.environ`` ONLY when ``agent.secret_scope`` is not importable
+    (standalone runs outside Hermes). Runtime scoping errors such as
+    ``UnscopedSecretError`` propagate untouched so cross-profile leaks cannot occur.
+    """
     try:
         from agent.secret_scope import get_secret
-
-        val = get_secret(name)
-        if val:
-            return str(val).strip()
-        return ""
-    except Exception:
+    except ImportError:
         return os.environ.get(name, "").strip()
+
+    val = get_secret(name)
+    if val:
+        return str(val).strip()
+    return ""
+
+
+def _parse_bool(val: Any, default: bool = False) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in ("1", "true", "yes", "on"):
+            return True
+        if s in ("0", "false", "no", "off", ""):
+            return False
+    return default
 
 
 def _load_hermes_plugin_settings() -> dict[str, Any]:
@@ -151,6 +172,34 @@ def _load_hermes_plugin_settings() -> dict[str, Any]:
         return {}
 
 
+def get_user_x_policy(h_settings: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Return user-authoritative X API settings from Hermes plugin settings.
+
+    ``enabled``, ``monthly_budget_usd``, and ``max_posts_per_run`` ceilings come
+    exclusively from ``plugins.entries.hermes-pulse.settings``. Model-writable
+    ``pulse_config.json`` can never turn X on or raise limits above these values.
+    """
+    settings = _load_hermes_plugin_settings() if h_settings is None else h_settings
+    enabled = _parse_bool(settings.get("x_enabled"), default=False)
+    budget = float(DEFAULT_CONFIG["sources"]["x"]["monthly_budget_usd"])
+    if settings.get("x_monthly_budget_usd") is not None:
+        try:
+            budget = max(0.0, float(settings["x_monthly_budget_usd"]))
+        except (TypeError, ValueError):
+            pass
+    max_posts = int(DEFAULT_CONFIG["sources"]["x"]["max_posts_per_run"])
+    if settings.get("x_max_posts_per_run") is not None:
+        try:
+            max_posts = max(10, min(500, int(settings["x_max_posts_per_run"])))
+        except (TypeError, ValueError):
+            pass
+    return {
+        "enabled": enabled,
+        "monthly_budget_usd": budget,
+        "max_posts_per_run": max_posts,
+    }
+
+
 def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     out = copy.deepcopy(base)
     for k, v in patch.items():
@@ -162,29 +211,26 @@ def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def config_path(data_dir: Optional[Path] = None) -> Path:
-    return get_data_dir(data_dir) / CONFIG_FILENAME
+    return storage.get_data_dir(data_dir) / CONFIG_FILENAME
 
 
 def load_pulse_config(data_dir: Optional[Path] = None) -> dict[str, Any]:
-    """Load effective configuration: defaults + Hermes plugin settings + data-dir pulse_config.json."""
+    """Load effective configuration: defaults + Hermes plugin settings + data-dir pulse_config.json.
+
+    Paid X API policy (``enabled``, ``monthly_budget_usd``, ``max_posts_per_run``)
+    is strictly governed by user plugin settings: ``pulse_config.json`` may lower
+    the budget or per-run post limit below the user's plugin settings, but can
+    never raise either ceiling or turn X on.
+    """
     cfg = copy.deepcopy(DEFAULT_CONFIG)
 
     # Apply Hermes plugin settings (from config_schema / Desktop Settings form / `hermes plugins config`).
     h_settings = _load_hermes_plugin_settings()
+    user_x = get_user_x_policy(h_settings)
     if h_settings.get("project_name"):
         cfg["project"]["name"] = str(h_settings["project_name"]).strip()
     if h_settings.get("preset") in PRESETS:
         cfg["project"]["preset"] = str(h_settings["preset"])
-    if h_settings.get("x_monthly_budget_usd") is not None:
-        try:
-            cfg["sources"]["x"]["monthly_budget_usd"] = float(h_settings["x_monthly_budget_usd"])
-        except (TypeError, ValueError):
-            pass
-    if h_settings.get("x_max_posts_per_run") is not None:
-        try:
-            cfg["sources"]["x"]["max_posts_per_run"] = int(h_settings["x_max_posts_per_run"])
-        except (TypeError, ValueError):
-            pass
     if h_settings.get("default_sync_days") is not None:
         try:
             cfg["default_sync_days"] = max(1, int(h_settings["default_sync_days"]))
@@ -196,23 +242,78 @@ def load_pulse_config(data_dir: Optional[Path] = None) -> dict[str, Any]:
         except (TypeError, ValueError):
             pass
 
+    disk: dict[str, Any] = {}
     p = config_path(data_dir)
     if p.exists():
         try:
-            disk = json.loads(p.read_text(encoding="utf-8"))
-            if isinstance(disk, dict):
+            loaded = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                disk = loaded
                 cfg = _deep_merge(cfg, disk)
         except Exception:
             pass
+
+    # Enforce user-owned X policy AFTER merging pulse_config.json so the file can
+    # never enable X or exceed the user's configured budget / per-run limit.
+    disk_x = (disk.get("sources") or {}).get("x") if isinstance(disk.get("sources"), dict) else None
+    if not isinstance(disk_x, dict):
+        disk_x = {}
+
+    cfg["sources"]["x"]["enabled"] = user_x["enabled"]
+
+    eff_budget = user_x["monthly_budget_usd"]
+    if disk_x.get("monthly_budget_usd") is not None:
+        try:
+            eff_budget = min(eff_budget, max(0.0, float(disk_x["monthly_budget_usd"])))
+        except (TypeError, ValueError):
+            pass
+    cfg["sources"]["x"]["monthly_budget_usd"] = eff_budget
+
+    eff_max_posts = user_x["max_posts_per_run"]
+    if disk_x.get("max_posts_per_run") is not None:
+        try:
+            eff_max_posts = min(eff_max_posts, max(10, min(500, int(disk_x["max_posts_per_run"]))))
+        except (TypeError, ValueError):
+            pass
+    cfg["sources"]["x"]["max_posts_per_run"] = eff_max_posts
 
     return cfg
 
 
 def save_pulse_config(cfg: dict[str, Any], data_dir: Optional[Path] = None) -> Path:
+    """Persist pulse_config.json without ever storing X enablement or raised X limits."""
+    to_save = copy.deepcopy(cfg)
+    user_x = get_user_x_policy()
+    x_sec = (to_save.get("sources") or {}).get("x")
+    if isinstance(x_sec, dict):
+        # x_enabled is strictly owned by Hermes plugin settings; never store it on disk.
+        x_sec.pop("enabled", None)
+        # Only persist budget / per-run caps when explicitly lowered below user settings.
+        if "monthly_budget_usd" in x_sec:
+            try:
+                val = max(0.0, float(x_sec["monthly_budget_usd"]))
+            except (TypeError, ValueError):
+                x_sec.pop("monthly_budget_usd", None)
+            else:
+                if val < user_x["monthly_budget_usd"]:
+                    x_sec["monthly_budget_usd"] = val
+                else:
+                    x_sec.pop("monthly_budget_usd", None)
+        if "max_posts_per_run" in x_sec:
+            try:
+                val_i = max(10, min(500, int(x_sec["max_posts_per_run"])))
+            except (TypeError, ValueError):
+                x_sec.pop("max_posts_per_run", None)
+            else:
+                if val_i < user_x["max_posts_per_run"]:
+                    x_sec["max_posts_per_run"] = val_i
+                else:
+                    x_sec.pop("max_posts_per_run", None)
+
     p = config_path(data_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(to_save, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(p)
     return p
 

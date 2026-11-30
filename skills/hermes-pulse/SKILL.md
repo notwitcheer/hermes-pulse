@@ -19,7 +19,7 @@ When a user asks to track a new project, company, or topic:
 3. Call `pulse_configure(action="update", ...)` with the project name, concise description, repos (if OSS), home/watched subreddits, keywords, HN queries, YouTube queries/filters, and any internal/team handles to exclude.
 4. Optionally tailor the Tier-1 taxonomy via `pulse_configure(action="set_taxonomy", taxonomy=[...])` (8-20 crisp themes work best for fast, consistent classification).
 5. Run an initial sweep with `pulse_sync(days=14, label=True)`. Free zero-key sources (Reddit via Arctic Shift, Hacker News via Algolia, public GitHub) work immediately at $0.
-6. If the user wants YouTube or X, explain that keys are stored safely via `hermes plugins config hermes-pulse` or Desktop Settings -> Plugins (`YOUTUBE_API_KEY` for free 10k/day quota; `X_BEARER_TOKEN` for optional pay-per-use X API v2 with a hard 30-day USD spend ceiling). Always preview X with `pulse_sync(sources=["x"], x_dry_run=True)` before a live X pull.
+6. If the user wants YouTube or X, explain that keys and paid X controls (`YOUTUBE_API_KEY`, `X_BEARER_TOKEN`, `x_enabled`, `x_monthly_budget_usd`, `x_max_posts_per_run`) are managed by the user in `hermes plugins config hermes-pulse` or Desktop Settings -> Plugins. `pulse_configure` can set the X search query and lower the budget/per-run cap, but can never turn X on or raise the user's cap. Always preview X with `pulse_sync(sources=["x"], x_dry_run=True)` before a live X pull.
 
 ## 2. reporting rules (signal discipline)
 

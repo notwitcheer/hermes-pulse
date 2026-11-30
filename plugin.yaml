@@ -45,6 +45,11 @@ config_schema:
     env: YOUTUBE_API_KEY
     label: "YouTube Data API v3 Key (optional, $0)"
     description: "Free read-only Google Cloud API key restricted to YouTube Data API v3 (10,000 units/day)."
+  x_enabled:
+    type: bool
+    default: false
+    label: "Enable Paid X API v2 Connector"
+    description: "Explicitly opt in to paid X API v2 reads ($0.005/tweet). Managed only in user plugin settings; the agent cannot turn X on."
   x_bearer_token:
     type: secret
     env: X_BEARER_TOKEN
@@ -54,12 +59,12 @@ config_schema:
     type: float
     default: 10.0
     label: "X Monthly Budget Cap (USD)"
-    description: "Hard rolling 30-day USD spend ceiling enforced before every X API v2 sync."
+    description: "User-owned hard rolling 30-day USD spend ceiling enforced before every X API v2 sync (the agent may lower it, never raise it)."
   x_max_posts_per_run:
     type: int
     default: 100
     label: "X Max Posts Per Sync"
-    description: "Hard per-run post cap for X API v2 (100 posts = $0.50 max)."
+    description: "User-owned hard per-run post cap for X API v2 (100 posts = $0.50 max; the agent may lower it, never raise it)."
   default_sync_days:
     type: int
     default: 14

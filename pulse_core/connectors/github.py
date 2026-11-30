@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 import urllib.error
@@ -16,9 +17,29 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
 from ..storage import finish_run, start_run, upsert_record, upsert_work_item
+from .http_util import open_same_origin
 
 API_BASE = "https://api.github.com"
 UA = "hermes-pulse-plugin/0.1"
+GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$")
+
+
+def is_valid_github_repo(repo: Any) -> bool:
+    """Validate a GitHub repository identifier strictly as ``owner/name``."""
+    if not isinstance(repo, str):
+        return False
+    s = repo.strip()
+    if not GITHUB_REPO_RE.fullmatch(s):
+        return False
+    _, name = s.split("/", 1)
+    return name not in (".", "..")
+
+
+def _require_valid_repo(repo: str) -> str:
+    s = (repo or "").strip()
+    if not is_valid_github_repo(s):
+        raise ValueError(f"Invalid GitHub repository format (expected 'owner/name'): {repo!r}")
+    return s
 
 ISSUES_GQL = """
 query($owner: String!, $name: String!, $cursor: String, $field: IssueOrderField!) {
@@ -62,7 +83,7 @@ def _gh_get(path: str, token: str, params: dict[str, Any] | None = None) -> tupl
     req = urllib.request.Request(url, headers=headers)
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with open_same_origin(req, timeout=30) as resp:
                 return json.loads(resp.read().decode("utf-8")), dict(resp.headers)
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
             code = getattr(exc, "code", 0)
@@ -88,7 +109,7 @@ def _gh_graphql(token: str, query: str, variables: dict[str, Any] | None = None)
     )
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(req, timeout=35) as resp:
+            with open_same_origin(req, timeout=35) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 if data.get("errors") and not data.get("data"):
                     raise RuntimeError(f"GraphQL error: {data['errors'][:2]}")
@@ -103,6 +124,7 @@ def _gh_graphql(token: str, query: str, variables: dict[str, Any] | None = None)
 
 
 def _ingest_releases(conn: sqlite3.Connection, repo: str, token: str, max_pages: int = 2) -> tuple[int, int, int]:
+    repo = _require_valid_repo(repo)
     fetched = inserted = calls = 0
     for page in range(1, max_pages + 1):
         items, _ = _gh_get(f"/repos/{repo}/releases", token, {"per_page": 100, "page": page})
@@ -140,6 +162,7 @@ def _ingest_issues_graphql(
     extra_bots: Iterable[str],
     internal_handles: Iterable[str],
 ) -> tuple[int, int, int]:
+    repo = _require_valid_repo(repo)
     owner, name = repo.split("/", 1)
     fetched = inserted = calls = 0
     cursor = None
@@ -210,6 +233,7 @@ def _ingest_issues_rest(
     extra_bots: Iterable[str],
     internal_handles: Iterable[str],
 ) -> tuple[int, int, int]:
+    repo = _require_valid_repo(repo)
     fetched = inserted = calls = 0
     for page in range(1, max_pages + 1):
         items, _ = _gh_get(
@@ -268,6 +292,7 @@ def _ingest_comments(
     extra_bots: Iterable[str],
     internal_handles: Iterable[str],
 ) -> tuple[int, int, int]:
+    repo = _require_valid_repo(repo)
     fetched = inserted = calls = 0
     for page in range(1, max_pages + 1):
         items, _ = _gh_get(
@@ -338,9 +363,9 @@ def sync_github(
     days: int = 14,
 ) -> dict[str, Any]:
     gh_cfg = (cfg.get("sources") or {}).get("github") or {}
-    repos = [r.strip() for r in (gh_cfg.get("repos") or []) if isinstance(r, str) and "/" in r.strip()]
+    repos = [r.strip() for r in (gh_cfg.get("repos") or []) if is_valid_github_repo(r)]
     if not gh_cfg.get("enabled", True) or not repos:
-        return {"source": "github", "status": "skipped", "reason": "no github repos configured"}
+        return {"source": "github", "status": "skipped", "reason": "no valid github repos configured"}
 
     filters = cfg.get("filters") or {}
     extra_bots = filters.get("bot_handles") or []

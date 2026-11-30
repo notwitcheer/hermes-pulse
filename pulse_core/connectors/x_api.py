@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ..storage import finish_run, start_run, upsert_record, utc_now_iso
+from .http_util import open_same_origin
 
 API_URL = "https://api.x.com/2/tweets/search/recent"
 COST_PER_POST = 0.005
@@ -132,7 +133,7 @@ def sync_x(
 
             url = API_URL + "?" + urllib.parse.urlencode(params)
             req = urllib.request.Request(url, headers={"Authorization": f"Bearer {bearer_token}", "User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=25) as r:
+            with open_same_origin(req, timeout=25) as r:
                 data = json.loads(r.read().decode("utf-8"))
 
             users_by_id: dict[str, str | None] = {}

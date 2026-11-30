@@ -6,6 +6,7 @@ thread and never blocks the gateway event loop. Sync runs in a background thread
 """
 from __future__ import annotations
 
+import contextvars
 import sys
 import threading
 import time
@@ -18,7 +19,9 @@ _PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 if str(_PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_ROOT))
 
+from pulse_core import storage
 from pulse_core.config import PRESETS, load_pulse_config, save_pulse_config, source_readiness
+from pulse_core.connectors.github import is_valid_github_repo
 from pulse_core.query import (
     db_overview,
     list_releases,
@@ -34,35 +37,59 @@ from pulse_core.taxonomy import load_taxonomy, save_taxonomy
 router = APIRouter()
 
 _SYNC_LOCK = threading.Lock()
-_SYNC_STATE: dict[str, Any] = {
-    "running": False,
-    "started_at": None,
-    "finished_at": None,
-    "last_result": None,
-    "last_error": None,
-}
+_SYNC_STATES: dict[str, dict[str, Any]] = {}
 
 
-def _background_sync(sources: Optional[list[str]], days: Optional[int], label: bool) -> None:
+def _default_sync_state() -> dict[str, Any]:
+    return {
+        "running": False,
+        "started_at": None,
+        "finished_at": None,
+        "last_result": None,
+        "last_error": None,
+    }
+
+
+def _profile_sync_key() -> str:
+    return str(storage.get_data_dir())
+
+
+def _get_sync_state_locked(profile_key: str) -> dict[str, Any]:
+    state = _SYNC_STATES.get(profile_key)
+    if state is None:
+        state = _default_sync_state()
+        _SYNC_STATES[profile_key] = state
+    return state
+
+
+def _background_sync(
+    profile_key: str,
+    sources: Optional[list[str]],
+    days: Optional[int],
+    label: bool,
+) -> None:
     try:
         res = run_sync(sources=sources, days=days, label=label)
         with _SYNC_LOCK:
-            _SYNC_STATE["running"] = False
-            _SYNC_STATE["finished_at"] = time.time()
-            _SYNC_STATE["last_result"] = res
-            _SYNC_STATE["last_error"] = None
+            state = _get_sync_state_locked(profile_key)
+            state["running"] = False
+            state["finished_at"] = time.time()
+            state["last_result"] = res
+            state["last_error"] = None
     except Exception as exc:
         with _SYNC_LOCK:
-            _SYNC_STATE["running"] = False
-            _SYNC_STATE["finished_at"] = time.time()
-            _SYNC_STATE["last_error"] = str(exc)
+            state = _get_sync_state_locked(profile_key)
+            state["running"] = False
+            state["finished_at"] = time.time()
+            state["last_error"] = str(exc)
 
 
 @router.get("/overview")
 def get_overview(since: Optional[str] = None, until: Optional[str] = None) -> dict[str, Any]:
+    profile_key = _profile_sync_key()
     data = db_overview(since=since, until=until)
     with _SYNC_LOCK:
-        data["sync_state"] = dict(_SYNC_STATE)
+        data["sync_state"] = dict(_get_sync_state_locked(profile_key))
     return data
 
 
@@ -189,7 +216,7 @@ def post_config(body: dict[str, Any]) -> dict[str, Any]:
             if "enabled" in g:
                 cfg["sources"]["github"]["enabled"] = bool(g["enabled"])
             if isinstance(g.get("repos"), list):
-                cfg["sources"]["github"]["repos"] = [str(r).strip() for r in g["repos"] if "/" in str(r)]
+                cfg["sources"]["github"]["repos"] = [str(r).strip() for r in g["repos"] if is_valid_github_repo(r)]
         if isinstance(src.get("reddit"), dict):
             r = src["reddit"]
             if "enabled" in r:
@@ -212,14 +239,19 @@ def post_config(body: dict[str, Any]) -> dict[str, Any]:
                     cfg["sources"]["youtube"][key] = [str(x).strip() for x in y[key] if str(x).strip()]
         if isinstance(src.get("x"), dict):
             x = src["x"]
-            if "enabled" in x:
-                cfg["sources"]["x"]["enabled"] = bool(x["enabled"])
+            # x_enabled is strictly owned by Hermes plugin settings; never written via pulse_config.json.
             if "query" in x:
                 cfg["sources"]["x"]["query"] = str(x["query"]).strip()
             if "monthly_budget_usd" in x:
-                cfg["sources"]["x"]["monthly_budget_usd"] = max(0.0, float(x["monthly_budget_usd"]))
+                current_budget = float(cfg["sources"]["x"]["monthly_budget_usd"])
+                req_budget = max(0.0, float(x["monthly_budget_usd"]))
+                if req_budget <= current_budget:
+                    cfg["sources"]["x"]["monthly_budget_usd"] = req_budget
             if "max_posts_per_run" in x:
-                cfg["sources"]["x"]["max_posts_per_run"] = max(10, min(500, int(x["max_posts_per_run"])))
+                current_posts = int(cfg["sources"]["x"]["max_posts_per_run"])
+                req_posts = max(10, min(500, int(x["max_posts_per_run"])))
+                if req_posts <= current_posts:
+                    cfg["sources"]["x"]["max_posts_per_run"] = req_posts
 
     if isinstance(body.get("filters"), dict):
         f = body["filters"]
@@ -231,6 +263,7 @@ def post_config(body: dict[str, Any]) -> dict[str, Any]:
         save_taxonomy(body["taxonomy"])
 
     save_pulse_config(cfg)
+    cfg = load_pulse_config()
     return {"ok": True, "config": cfg, "sources_readiness": source_readiness(cfg)}
 
 
@@ -240,20 +273,28 @@ def post_sync(body: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     sources = payload.get("sources")
     days = payload.get("days")
     label = bool(payload.get("label", True))
+    profile_key = _profile_sync_key()
 
     with _SYNC_LOCK:
-        if _SYNC_STATE["running"]:
-            return {"ok": True, "already_running": True, "sync_state": dict(_SYNC_STATE)}
-        _SYNC_STATE["running"] = True
-        _SYNC_STATE["started_at"] = time.time()
-        _SYNC_STATE["last_error"] = None
+        state = _get_sync_state_locked(profile_key)
+        if state["running"]:
+            return {"ok": True, "already_running": True, "sync_state": dict(state)}
+        state["running"] = True
+        state["started_at"] = time.time()
+        state["last_error"] = None
 
-    t = threading.Thread(target=_background_sync, args=(sources, days, label), daemon=True)
+    ctx = contextvars.copy_context()
+    t = threading.Thread(
+        target=ctx.run,
+        args=(_background_sync, profile_key, sources, days, label),
+        daemon=True,
+    )
     t.start()
     return {"ok": True, "started": True}
 
 
 @router.get("/sync-status")
 def get_sync_status() -> dict[str, Any]:
+    profile_key = _profile_sync_key()
     with _SYNC_LOCK:
-        return dict(_SYNC_STATE)
+        return dict(_get_sync_state_locked(profile_key))

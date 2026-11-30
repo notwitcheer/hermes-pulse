@@ -36,10 +36,9 @@ PULSE_CONFIGURE = {
             "youtube_required_terms": {"type": "array", "items": {"type": "string"}, "description": "Terms that must appear in YouTube video title/description."},
             "youtube_exclude_terms": {"type": "array", "items": {"type": "string"}, "description": "Noise terms to exclude unless youtube_context_terms match."},
             "youtube_context_terms": {"type": "array", "items": {"type": "string"}, "description": "Disambiguating context terms for YouTube filtering."},
-            "x_enabled": {"type": "boolean", "description": "Enable optional paid X API v2 connector (requires X_BEARER_TOKEN)."},
-            "x_query": {"type": "string", "description": "Official X API v2 search query (exclude retweets with -is:retweet)."},
-            "x_monthly_budget_usd": {"type": "number", "description": "Hard rolling 30-day USD budget cap for X API v2."},
-            "x_max_posts_per_run": {"type": "integer", "description": "Hard per-run post cap for X API v2."},
+            "x_query": {"type": "string", "description": "Official X API v2 search query (exclude retweets with -is:retweet). X must be enabled by the user in plugin settings."},
+            "x_monthly_budget_usd": {"type": "number", "description": "Optional lower-only override for the 30-day USD X budget cap (may lower, never raise above user plugin settings)."},
+            "x_max_posts_per_run": {"type": "integer", "description": "Optional lower-only override for X max posts per sync (may lower, never raise above user plugin settings)."},
             "internal_handles": {"type": "array", "items": {"type": "string"}, "description": "Team/official handles excluded from external distinct-user counts."},
             "bot_handles": {"type": "array", "items": {"type": "string"}, "description": "Extra bot handles to exclude from counts."},
             "taxonomy": {

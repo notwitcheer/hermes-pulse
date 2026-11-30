@@ -24,7 +24,7 @@ Most social-listening and voice-of-customer SaaS tools are very expensive and st
 | Hacker News (Algolia) | `$0` | None | Stories + comments matching your queries |
 | GitHub | `$0` | Optional `GITHUB_TOKEN` | Public REST works without a key; free token unlocks GraphQL issues + releases (5,000 req/hr) |
 | YouTube Data API v3 | `$0` | `YOUTUBE_API_KEY` | Free 10,000 units/day quota + relevance filtering |
-| X API v2 (optional) | `$0.005/tweet` | `X_BEARER_TOKEN` | Disabled by default; `--expand-users` off, automatic `since_id` checkpoints, hard 30-day USD budget cap |
+| X API v2 (optional) | `$0.005/tweet` | `X_BEARER_TOKEN` | Disabled by default; enabled and budget-capped only in user plugin settings (`x_enabled`, `x_monthly_budget_usd`), `--expand-users` off, automatic `since_id` checkpoints |
 | LLM Labelling | Included | None (uses `ctx.llm`) | Uses whatever model/provider you already run in Hermes |
 
 ## Install

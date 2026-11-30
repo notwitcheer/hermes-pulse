@@ -176,19 +176,18 @@ CREATE TABLE IF NOT EXISTS emerging_clusters (
 
 
 def get_data_dir(override: Optional[Path] = None) -> Path:
-    """Resolve the active profile's durable data directory for hermes-pulse."""
+    """Resolve the active profile's durable data directory for hermes-pulse.
+
+    Never falls back to a hardcoded default home: if Hermes's ``plugin_data_dir``
+    raises (for example on a deleted or renamed profile), the error surfaces.
+    """
     if override is not None:
         p = Path(override)
         p.mkdir(parents=True, exist_ok=True)
         return p
-    try:
-        from plugins.plugin_storage import plugin_data_dir
+    from plugins.plugin_storage import plugin_data_dir
 
-        return plugin_data_dir(PLUGIN_ID)
-    except Exception:
-        fallback = Path.home() / ".hermes" / "plugin-data" / PLUGIN_ID
-        fallback.mkdir(parents=True, exist_ok=True)
-        return fallback
+    return plugin_data_dir(PLUGIN_ID)
 
 
 def get_db_path(data_dir: Optional[Path] = None) -> Path:

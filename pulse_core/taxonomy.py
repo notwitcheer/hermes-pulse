@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from .storage import get_data_dir
+from . import storage
 
 TAXONOMY_FILENAME = "taxonomy.json"
 
@@ -60,7 +60,7 @@ def clean_slug(text: Optional[str]) -> str:
 
 
 def taxonomy_path(data_dir: Optional[Path] = None) -> Path:
-    return get_data_dir(data_dir) / TAXONOMY_FILENAME
+    return storage.get_data_dir(data_dir) / TAXONOMY_FILENAME
 
 
 def load_taxonomy(preset: str = "oss_project", data_dir: Optional[Path] = None) -> list[dict[str, str]]:

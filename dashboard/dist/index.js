@@ -281,7 +281,7 @@
               reddit: { enabled: true, home_subreddits: fromCSV(form.rdHome), watched_subreddits: fromCSV(form.rdWatched), keywords: fromCSV(form.rdKeywords) },
               hackernews: { enabled: fromCSV(form.hnQueries).length > 0, queries: fromCSV(form.hnQueries) },
               youtube: { enabled: fromCSV(form.ytQueries).length > 0, queries: fromCSV(form.ytQueries) },
-              x: { enabled: form.xEnabled, query: form.xQuery, monthly_budget_usd: parseFloat(form.xBudget) || 10.0 },
+              x: { query: form.xQuery },
             },
             filters: { internal_handles: fromCSV(form.internals) },
           }),
@@ -647,12 +647,11 @@
                 h(
                   "div",
                   { className: "hp-field" },
-                  h("label", { className: "hp-field-label" }, "X 30d Cap (USD) & Toggle"),
+                  h("label", { className: "hp-field-label" }, "X Status & 30d Cap (Plugin Settings)"),
                   h(
                     "div",
-                    { className: "hp-cmd-actions" },
-                    h("input", { className: "hp-input", type: "number", step: "0.5", style: { width: "110px" }, value: form.xBudget, onChange: (e) => setF("xBudget", e.target.value) }),
-                    h("label", { className: "hp-kpi-sub", style: { display: "inline-flex", alignItems: "center", gap: "0.4rem" } }, h("input", { type: "checkbox", checked: form.xEnabled, onChange: (e) => setF("xEnabled", e.target.checked) }), "Enable X")
+                    { className: "hp-kpi-sub", style: { paddingTop: "0.35rem" } },
+                    (form.xEnabled ? "ENABLED" : "OFF") + " · cap $" + form.xBudget + "/30d · change via `hermes plugins config hermes-pulse` or Settings -> Plugins"
                   )
                 )
               ),

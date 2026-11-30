@@ -8,6 +8,7 @@ from typing import Any
 
 from . import schemas
 from .pulse_core.config import PRESETS, load_pulse_config, save_pulse_config, source_readiness
+from .pulse_core.connectors.github import is_valid_github_repo
 from .pulse_core.query import (
     db_overview,
     release_impact,
@@ -38,12 +39,16 @@ def _handle_configure(args: dict[str, Any], **kwargs) -> str:
         saved_path = save_taxonomy(themes)
         return _json({"ok": True, "saved": str(saved_path.name), "themes_count": len(themes), "taxonomy": load_taxonomy(cfg["project"]["preset"])})
 
+    warnings: list[str] = []
+
     if action == "update":
         if args.get("preset") in PRESETS:
             preset = str(args["preset"])
             cfg["project"]["preset"] = preset
             defaults = PRESETS[preset]["sources_enabled"]
             for sname, enabled in defaults.items():
+                if sname == "x":
+                    continue
                 if sname in cfg["sources"] and f"{sname}_enabled" not in args:
                     cfg["sources"][sname]["enabled"] = enabled
         if args.get("project_name") is not None:
@@ -54,9 +59,13 @@ def _handle_configure(args: dict[str, Any], **kwargs) -> str:
             cfg["project"]["competitors"] = [str(c).strip() for c in args["competitors"] if str(c).strip()]
 
         if args.get("github_repos") is not None:
-            repos = [str(r).strip() for r in args["github_repos"] if "/" in str(r)]
-            cfg["sources"]["github"]["repos"] = repos
-            cfg["sources"]["github"]["enabled"] = bool(repos)
+            raw_repos = [str(r).strip() for r in args["github_repos"] if str(r).strip()]
+            valid_repos = [r for r in raw_repos if is_valid_github_repo(r)]
+            invalid_repos = [r for r in raw_repos if not is_valid_github_repo(r)]
+            if invalid_repos:
+                warnings.append(f"Ignored invalid GitHub repo(s) (expected 'owner/name'): {', '.join(invalid_repos)}")
+            cfg["sources"]["github"]["repos"] = valid_repos
+            cfg["sources"]["github"]["enabled"] = bool(valid_repos)
         if args.get("reddit_home_subreddits") is not None:
             cfg["sources"]["reddit"]["home_subreddits"] = [str(s).strip().removeprefix("r/") for s in args["reddit_home_subreddits"] if str(s).strip()]
         if args.get("reddit_watched_subreddits") is not None:
@@ -73,28 +82,54 @@ def _handle_configure(args: dict[str, Any], **kwargs) -> str:
             cfg["sources"]["youtube"]["exclude_terms"] = [str(t).strip() for t in args["youtube_exclude_terms"] if str(t).strip()]
         if args.get("youtube_context_terms") is not None:
             cfg["sources"]["youtube"]["context_terms"] = [str(t).strip() for t in args["youtube_context_terms"] if str(t).strip()]
+
+        # Paid X API policy: x_enabled is strictly owned by user plugin settings;
+        # the model may lower the budget cap or per-run limit, never raise either or turn X on.
         if args.get("x_enabled") is not None:
-            cfg["sources"]["x"]["enabled"] = bool(args["x_enabled"])
+            warnings.append(
+                "x_enabled is controlled exclusively in user plugin settings "
+                "(hermes plugins config hermes-pulse or Settings -> Plugins) and cannot be changed by pulse_configure."
+            )
         if args.get("x_query") is not None:
             cfg["sources"]["x"]["query"] = str(args["x_query"]).strip()
         if args.get("x_monthly_budget_usd") is not None:
-            cfg["sources"]["x"]["monthly_budget_usd"] = max(0.0, float(args["x_monthly_budget_usd"]))
+            current_budget = float(cfg["sources"]["x"]["monthly_budget_usd"])
+            requested_budget = max(0.0, float(args["x_monthly_budget_usd"]))
+            if requested_budget <= current_budget:
+                cfg["sources"]["x"]["monthly_budget_usd"] = requested_budget
+            else:
+                warnings.append(
+                    f"Refused to raise x_monthly_budget_usd above ${current_budget:.2f}; "
+                    "increase it in user plugin settings (hermes plugins config hermes-pulse)."
+                )
         if args.get("x_max_posts_per_run") is not None:
-            cfg["sources"]["x"]["max_posts_per_run"] = max(10, min(500, int(args["x_max_posts_per_run"])))
+            current_posts = int(cfg["sources"]["x"]["max_posts_per_run"])
+            requested_posts = max(10, min(500, int(args["x_max_posts_per_run"])))
+            if requested_posts <= current_posts:
+                cfg["sources"]["x"]["max_posts_per_run"] = requested_posts
+            else:
+                warnings.append(
+                    f"Refused to raise x_max_posts_per_run above {current_posts}; "
+                    "increase it in user plugin settings (hermes plugins config hermes-pulse)."
+                )
         if args.get("internal_handles") is not None:
             cfg["filters"]["internal_handles"] = [str(h).strip().lstrip("@") for h in args["internal_handles"] if str(h).strip()]
         if args.get("bot_handles") is not None:
             cfg["filters"]["bot_handles"] = [str(h).strip().lstrip("@") for h in args["bot_handles"] if str(h).strip()]
 
         save_pulse_config(cfg)
+        cfg = load_pulse_config()
 
-    return _json({
+    payload: dict[str, Any] = {
         "ok": True,
         "config": cfg,
         "sources_readiness": source_readiness(cfg),
         "presets": {k: v["description"] for k, v in PRESETS.items()},
         "taxonomy_count": len(load_taxonomy(cfg["project"]["preset"])),
-    })
+    }
+    if warnings:
+        payload["warnings"] = warnings
+    return _json(payload)
 
 
 def _make_sync_handler(ctx):

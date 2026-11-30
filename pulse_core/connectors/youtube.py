@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
 from ..storage import finish_run, start_run, upsert_record
+from .http_util import open_same_origin
 
 API_BASE = "https://www.googleapis.com/youtube/v3"
 UA = "hermes-pulse-plugin/0.1"
@@ -41,7 +42,7 @@ def _yt_get(endpoint: str, api_key: str, params: dict[str, Any]) -> dict[str, An
     q["key"] = api_key
     url = f"{API_BASE}/{endpoint}?" + urllib.parse.urlencode(q)
     req = urllib.request.Request(url, headers={"Accept-Encoding": "identity", "User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=25) as r:
+    with open_same_origin(req, timeout=25) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
